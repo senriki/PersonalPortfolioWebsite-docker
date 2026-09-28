@@ -1,0 +1,5 @@
+# BuildKit picks this up automatically for docker/app/Dockerfile,
+# so apps/ does not need its own .dockerignore.
+**
+!pom.xml
+!src/**

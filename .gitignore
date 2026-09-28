@@ -1,0 +1,7 @@
+# This wrapper repo tracks only the Docker setup:
+# the app repo (apps/) and runtime state stay out of it.
+/apps/
+/data/database/*
+/data/uploads/*
+!/data/**/.gitkeep
+.env

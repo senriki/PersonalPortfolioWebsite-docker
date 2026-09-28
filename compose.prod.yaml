@@ -1,0 +1,51 @@
+# Prod-like override: mimics the Linode VPS (Cloudflare excluded).
+#
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build     (or: make prod)
+#
+#   VPS                                          here
+#   nginx :80/:443, self-signed /etc/ssl/cf      nginx service, PROD_HTTP_PORT/PROD_HTTPS_PORT
+#   deploy/nginx-security-headers.conf           same file, mounted read-only from apps/
+#   Java on 127.0.0.1:8080 (ufw blocks 8080)     app not published, only reachable via nginx
+#   portfolio.service Environment=               same env vars below
+#   java -Xms256m -Xmx768m, 1 GB Nanode          same JAVA_OPTS, mem_limit/cpus
+#   CI: ./mvnw verify before the WAR ships       tests run during image build
+#   Restart=on-failure                           restart: on-failure
+
+services:
+  app:
+    build:
+      args:
+        SKIP_TESTS: ${PROD_SKIP_TESTS:-false}
+    ports: !reset []
+    expose:
+      - "8080"
+    environment:
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      SERVER_SERVLET_SESSION_COOKIE_SAMESITE: lax
+      JAVA_OPTS: -Xms256m -Xmx768m
+    mem_limit: ${PROD_APP_MEM_LIMIT:-1g}
+    cpus: ${PROD_APP_CPUS:-1}
+    restart: on-failure
+
+  nginx:
+    build: ./docker/nginx
+    image: personal-porto/nginx:local
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      PROD_DOMAIN: ${PROD_DOMAIN:-porto.localhost}
+      PROD_HTTPS_PORT: ${PROD_HTTPS_PORT:-8443}
+      # Only substitute our own vars in templates, never nginx's $host etc.
+      NGINX_ENVSUBST_FILTER: ^PROD_
+    ports:
+      - "${PROD_HTTP_PORT:-8088}:80"
+      - "${PROD_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./apps/deploy/nginx-security-headers.conf:/etc/nginx/snippets/nginx-security-headers.conf:ro
+      - certs:/etc/ssl/cf
+    restart: unless-stopped
+
+volumes:
+  certs:

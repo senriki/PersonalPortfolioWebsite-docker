@@ -1,0 +1,54 @@
+name: personal-porto
+
+# Shared runtime config for both services. Paths point to /data so the
+# SQLite DB and uploads never land inside apps/ (the app repo).
+x-app-env: &app-env
+  SPRING_DATASOURCE_URL: jdbc:sqlite:/data/database/portfolio.db
+  PORTFOLIO_STORAGE_UPLOAD_ROOT: /data/uploads
+  # Only used on first boot, when cms_users is still empty.
+  PORTFOLIO_SEED_OWNER_USERNAME: ${PORTFOLIO_SEED_OWNER_USERNAME:?set PORTFOLIO_SEED_OWNER_USERNAME in .env}
+  PORTFOLIO_SEED_OWNER_PASSWORD: ${PORTFOLIO_SEED_OWNER_PASSWORD:?set PORTFOLIO_SEED_OWNER_PASSWORD in .env}
+  TZ: ${TZ:-Asia/Jakarta}
+
+services:
+  # Production-like: builds portfolio.war and runs it (docker compose up -d)
+  app:
+    build:
+      context: ./apps
+      dockerfile: ../docker/app/Dockerfile
+      args:
+        SKIP_TESTS: ${SKIP_TESTS:-true}
+    image: personal-porto/app:local
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      <<: *app-env
+      JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx768m}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+
+  # Hot-reload dev mode: source mounted from ./apps (docker compose --profile dev up dev)
+  dev:
+    profiles: [dev]
+    build:
+      context: ./docker/dev
+      args:
+        HOST_UID: ${HOST_UID:-1000}
+        HOST_GID: ${HOST_GID:-1000}
+    image: personal-porto/dev:local
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /workspace
+    command: ["mvn", "-B", "-ntp", "spring-boot:run"]
+    environment:
+      <<: *app-env
+    ports:
+      - "${DEV_PORT:-8081}:8080"
+    volumes:
+      - ./apps:/workspace
+      - ./data:/data
+      - m2:/var/maven/.m2
+
+volumes:
+  m2:
