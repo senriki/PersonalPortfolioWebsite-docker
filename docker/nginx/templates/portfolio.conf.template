@@ -4,8 +4,9 @@
 # Local deviations from the VPS, all needed because we are not on ports 80/443:
 #   - redirect and Host/X-Forwarded-* carry the published HTTPS port
 #   - proxy_pass targets the compose service "app" instead of 127.0.0.1
-#   - "http2 on;" instead of the deprecated "listen ... http2" (same behavior)
+#     (see portfolio-proxy.snippet.template)
 #   - no IPv6 listen (docker bridge networks are IPv4 by default)
+# HTTP/2 stays off, like the VPS (docs/MAINTENANCE.md, USN-9159-1).
 
 server {
     listen 80;
@@ -15,7 +16,6 @@ server {
 
 server {
     listen 443 ssl;
-    http2 on;
     server_name ${PROD_DOMAIN} localhost;
 
     ssl_certificate     /etc/ssl/cf/${PROD_DOMAIN}.pem;
@@ -26,15 +26,7 @@ server {
 
     client_max_body_size 50m;
 
-    location / {
-        proxy_pass http://app:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $http_host;
-        proxy_set_header X-Forwarded-Port ${PROD_HTTPS_PORT};
-        proxy_read_timeout 120s;
-    }
+    # Symlink to portfolio-proxy.conf / -forefront.conf / -unpaid.conf,
+    # switched by portfolio-site-mode (make prod-mode MODE=...).
+    include /etc/nginx/snippets/portfolio-location.conf;
 }

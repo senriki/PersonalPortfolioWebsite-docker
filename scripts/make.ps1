@@ -15,7 +15,10 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [string]$Target = 'help'
+    [string]$Target = 'help',
+    # Only used by prod-mode: app | forefront | unpaid
+    [Parameter(Position = 1)]
+    [string]$Mode
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,6 +43,7 @@ $Targets = [ordered]@{
     'prod'        = 'Prod-like stack: nginx TLS + headers -> app (https://PROD_DOMAIN:PROD_HTTPS_PORT)'
     'prod-down'   = 'Stop the prod-like stack'
     'prod-logs'   = 'Follow nginx + app logs of the prod-like stack'
+    'prod-mode'   = 'Switch prod-like nginx: .\make prod-mode app|forefront|unpaid'
     'prod-check'  = 'Smoke-test the prod-like stack (redirect, TLS, headers, health)'
 }
 
@@ -76,7 +80,7 @@ function Invoke-Init {
         Copy-Item '.env.example' '.env'
         Write-Host 'Created .env - edit the seed credentials'
     }
-    New-Item -ItemType Directory -Force -Path 'data/database', 'data/uploads' | Out-Null
+    New-Item -ItemType Directory -Force -Path 'data/database', 'data/uploads', 'data/cv' | Out-Null
 }
 
 function Show-Help {
@@ -132,6 +136,13 @@ try {
         }
         'prod-down'   { Invoke-Native docker ($Prod + @('down')) }
         'prod-logs'   { Invoke-Native docker ($Prod + @('logs', '-f', 'nginx', 'app')) }
+        'prod-mode' {
+            if ($Mode -notin @('app', 'forefront', 'unpaid')) {
+                Write-Host 'Usage: .\make prod-mode app|forefront|unpaid'
+                exit 2
+            }
+            Invoke-Native docker ($Prod + @('exec', 'nginx', 'portfolio-site-mode', $Mode))
+        }
         'prod-check' {
             $e = Get-DotEnv
             $H = Get-EnvValue $e 'PROD_DOMAIN' 'porto.localhost'
@@ -140,7 +151,7 @@ try {
             # curl.exe, not the `curl` alias of Invoke-WebRequest in Windows PowerShell.
             Write-Host '--- http -> https redirect'
             curl.exe -s -o $NullDevice -w '%{http_code} %{redirect_url}\n' --resolve "${H}:${P}:127.0.0.1" "http://${H}:${P}/"
-            Write-Host '--- https home'
+            Write-Host '--- https home (expect HTTP 1.1: HTTP/2 is off, like the VPS)'
             curl.exe -sk -o $NullDevice -w '%{http_code} %{http_version}\n' --resolve "${H}:${S}:127.0.0.1" "https://${H}:${S}/"
             Write-Host '--- health'
             curl.exe -sk --resolve "${H}:${S}:127.0.0.1" "https://${H}:${S}/actuator/health"

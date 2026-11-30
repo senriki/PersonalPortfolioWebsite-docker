@@ -3,5 +3,6 @@
 /apps/
 /data/database/*
 /data/uploads/*
+/data/cv/*
 !/data/**/.gitkeep
 .env

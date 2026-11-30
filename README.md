@@ -1,6 +1,6 @@
 # personal-porto (Docker setup)
 
-A Docker setup for [PersonalPortfolioWebsite](https://github.com/Coffet/PersonalPortfolioWebsite) (Spring Boot 3.5 + JSP + SQLite, Java 17).
+A Docker setup for [PersonalPortfolioWebsite](https://github.com/Coffet/PersonalPortfolioWebsite) (Spring Boot 4.1 + JSP + SQLite, Java 17).
 The repo is cloned as-is into `apps/`, and all Docker files live next to it in this folder, so **nothing needs to be added to or changed in the app repo.**
 
 ## Structure
@@ -17,10 +17,13 @@ personal-porto/
 │   └── nginx/                       # prod-like mode
 │       ├── Dockerfile               # nginx + openssl
 │       ├── 05-selfsigned-cert.sh    # creates a self-signed cert on first start (like bootstrap-server.sh)
-│       └── templates/portfolio.conf.template   # mirror of apps/deploy/nginx-site.example.conf
+│       ├── 25-site-mode.sh          # picks the nginx mode at start-up (PROD_NGINX_MODE)
+│       ├── portfolio-site-mode.sh   # container version of apps/deploy/set-nginx-mode.sh
+│       └── templates/               # mirror of apps/deploy/nginx-site.example.conf + nginx-portfolio-proxy.conf
 ├── data/                  # runtime state (bind-mounted to /data in the container)
 │   ├── database/          #   portfolio.db (SQLite)
-│   └── uploads/           #   CMS uploads
+│   ├── uploads/           #   CMS uploads
+│   └── cv/                #   CV PDF served at /Chow_Cheuk_Wai_CV_AcaCert.pdf (copy it in by hand)
 ├── compose.yaml
 ├── compose.prod.yaml      # prod-like override: nginx TLS + VPS-like env/limits
 ├── .env.example           # copy to .env
@@ -94,11 +97,27 @@ All three share the same `./data`, so run only one at a time. `make up` automati
 | `Environment=` forward headers + `Secure` cookie | same env vars |
 | `java -Xms256m -Xmx768m`, 1 GB / 1 CPU Nanode | same `JAVA_OPTS`, 1g memory limit and 1 CPU |
 | CI `./mvnw verify` before the WAR ships | tests run during the image build |
+| HTTP/2 off (`listen 443 ssl;` only) | same, so the origin speaks HTTP/1.1 |
+| `sudo portfolio-site-mode app\|forefront\|unpaid` | `make prod-mode MODE=app\|forefront\|unpaid` |
 
 - Open **https://porto.localhost:8443** and accept the certificate warning (self-signed). Browsers resolve `*.localhost` to 127.0.0.1 automatically.
 - Plain `localhost` is avoided on purpose: prod sends an HSTS header, which can make the browser force `http://localhost:8080` onto HTTPS.
 - `make prod-check` runs a smoke test (redirect, TLS, health, headers, port 8080 closed). `make prod-logs` shows nginx + app logs.
 - Configuration lives in the `PROD_*` section of `.env`.
+
+### Maintenance pages (forefront / unpaid)
+
+Like the VPS (`apps/docs/MAINTENANCE.md`), the site config includes `snippets/portfolio-location.conf`, a symlink to one of three location snippets. The forefront/unpaid snippets and pages are mounted read-only from `apps/deploy/`.
+
+```bash
+make prod-mode MODE=forefront   # "Back in a moment" page; the app can be stopped
+docker compose stop app         # optional: simulate the maintenance window
+docker compose start app
+make prod-mode MODE=app         # back to the Java app
+make prod-mode MODE=unpaid      # "Off for now" page
+```
+
+The mode lives inside the nginx container, so recreating it (`make prod`) resets it to `PROD_NGINX_MODE` (default `app`). Hard-refresh after a switch: the static pages have no `Cache-Control`.
 
 ## Other commands
 
@@ -114,7 +133,8 @@ make help
 
 ## Notes
 
-- The DB and upload paths are redirected to `/data` through env vars (`SPRING_DATASOURCE_URL`, `PORTFOLIO_STORAGE_UPLOAD_ROOT`), so `apps/storage/` is never created.
+- The DB, upload and CV paths are redirected to `/data` through env vars (`SPRING_DATASOURCE_URL`, `PORTFOLIO_STORAGE_UPLOAD_ROOT`, `PORTFOLIO_STORAGE_CV_ROOT`), so nothing is written to `apps/storage/`.
+- The CV link on the home page serves `data/cv/Chow_Cheuk_Wai_CV_AcaCert.pdf`; it is not in git, so copy the PDF in yourself (404 until then).
 - Containers run as `HOST_UID:HOST_GID` (default 1000), so files in `data/` stay owned by your user, not root.
 - Dev mode writes `apps/target/`, which is already covered by the app repo's `.gitignore`.
 - To also run tests during the build: set `SKIP_TESTS=false` in `.env`.

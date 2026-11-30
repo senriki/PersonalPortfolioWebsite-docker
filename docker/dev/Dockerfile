@@ -9,7 +9,7 @@ ARG HOST_GID=1000
 
 # Pre-create the Maven repo mountpoint with the host user's ownership so the
 # named volume inherits it and the container can run as a non-root user.
-RUN mkdir -p /var/maven/.m2 /data/database /data/uploads \
+RUN mkdir -p /var/maven/.m2 /data/database /data/uploads /data/cv \
  && chown -R ${HOST_UID}:${HOST_GID} /var/maven /data
 
 ENV MAVEN_CONFIG=/var/maven/.m2 \

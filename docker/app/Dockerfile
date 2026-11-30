@@ -25,10 +25,11 @@ WORKDIR /app
 COPY --from=build /src/target/portfolio.war /app/portfolio.war
 
 # State lives in /data (bind-mounted from ../../data), never inside the image.
-RUN mkdir -p /data/database /data/uploads && chmod -R 777 /data
+RUN mkdir -p /data/database /data/uploads /data/cv && chmod -R 777 /data
 
 ENV SPRING_DATASOURCE_URL=jdbc:sqlite:/data/database/portfolio.db \
     PORTFOLIO_STORAGE_UPLOAD_ROOT=/data/uploads \
+    PORTFOLIO_STORAGE_CV_ROOT=/data/cv \
     JAVA_OPTS="-Xms256m -Xmx768m"
 
 EXPOSE 8080
@@ -37,4 +38,4 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=5 \
   CMD curl -fs http://127.0.0.1:8080/actuator/health || exit 1
 
 # SQLite does not create parent folders, so make sure they exist on every start.
-ENTRYPOINT ["sh", "-c", "mkdir -p /data/database /data/uploads && exec java $JAVA_OPTS -jar /app/portfolio.war"]
+ENTRYPOINT ["sh", "-c", "mkdir -p /data/database /data/uploads /data/cv && exec java $JAVA_OPTS -jar /app/portfolio.war"]

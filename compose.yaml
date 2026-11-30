@@ -1,10 +1,12 @@
 name: personal-porto
 
 # Shared runtime config for both services. Paths point to /data so the
-# SQLite DB and uploads never land inside apps/ (the app repo).
+# SQLite DB, uploads and CV never land inside apps/ (the app repo).
 x-app-env: &app-env
   SPRING_DATASOURCE_URL: jdbc:sqlite:/data/database/portfolio.db
   PORTFOLIO_STORAGE_UPLOAD_ROOT: /data/uploads
+  # Folder the public CV PDF is served from (drop the file into data/cv/).
+  PORTFOLIO_STORAGE_CV_ROOT: /data/cv
   # Only used on first boot, when cms_users is still empty.
   PORTFOLIO_SEED_OWNER_USERNAME: ${PORTFOLIO_SEED_OWNER_USERNAME:?set PORTFOLIO_SEED_OWNER_USERNAME in .env}
   PORTFOLIO_SEED_OWNER_PASSWORD: ${PORTFOLIO_SEED_OWNER_PASSWORD:?set PORTFOLIO_SEED_OWNER_PASSWORD in .env}

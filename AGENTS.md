@@ -16,6 +16,7 @@ personal-porto/
 ├── docker/nginx/             # prod-like nginx: Dockerfile, self-signed cert hook, site template
 ├── data/database/            # SQLite: portfolio.db (+ -wal/-shm)
 ├── data/uploads/             # CMS uploads: projects/, gallery/, blog/
+├── data/cv/                  # CV PDF served at /Chow_Cheuk_Wai_CV_AcaCert.pdf (not in git, copied by hand)
 ├── compose.yaml              # services: app (default), dev (profile "dev")
 ├── compose.prod.yaml         # override: nginx TLS + prod env/limits (make prod)
 ├── .env / .env.example       # ports, HOST_UID/GID, seed owner creds, JAVA_OPTS
@@ -36,7 +37,7 @@ personal-porto/
 
 ## App at a glance (`apps/`)
 
-- Spring Boot 3.5, Java 17, packaged as an **executable WAR** with embedded Tomcat and **JSP** views (`src/main/webapp/WEB-INF/jsp/`).
+- Spring Boot 4.1, Java 17, packaged as an **executable WAR** with embedded Tomcat and **JSP** views (`src/main/webapp/WEB-INF/jsp/`).
 - SQLite through `spring-boot-starter-jdbc` with plain `JdbcTemplate` (no JPA). Hikari pool size is 1 and WAL is on.
 - Flyway migrations: `src/main/resources/db/migration/V*.sql`. Tables: `cms_users`, `projects`, `project_media`, `gallery_entries`, `gallery_media`, `blog_posts`, `audit_log`, `flyway_schema_history`.
 - Spring Security form login. The CMS prefix is `/cmsmgmnt/**` (role OWNER). Everything else is public.
@@ -50,7 +51,7 @@ Key files:
 | Config | `apps/src/main/resources/application.properties` |
 | Properties binding (`portfolio.*`) | `apps/src/main/java/com/portfolio/studio/config/PortfolioProperties.java` |
 | Security, CSP, CSRF, login handlers | `.../config/SecurityConfig.java` |
-| `/uploads/**` static handler | `.../config/WebConfig.java` |
+| `/uploads/**` and CV PDF static handlers | `.../config/WebConfig.java` |
 | Public routes `/`, `/gallery`, `/work/{id}`, `/blog` | `.../controller/PublicController.java` |
 | CMS routes `/cmsmgmnt/...` | `.../controller/StudioController.java` |
 | Almost all business logic + SQL (~1000 lines) | `.../service/PortfolioService.java` |
@@ -70,6 +71,7 @@ The app resolves `storage/...` relative to its working directory. Compose overri
 |---|---|---|
 | `SPRING_DATASOURCE_URL` | `jdbc:sqlite:storage/database/portfolio.db` | `jdbc:sqlite:/data/database/portfolio.db` |
 | `PORTFOLIO_STORAGE_UPLOAD_ROOT` | `storage/uploads` | `/data/uploads` |
+| `PORTFOLIO_STORAGE_CV_ROOT` | `storage/cv` | `/data/cv` |
 | Seed owner | `application-local.properties` (gitignored) | `PORTFOLIO_SEED_OWNER_USERNAME/PASSWORD` from `.env` |
 
 `./data` is mounted at `/data` in both services. Containers run as `HOST_UID:HOST_GID` (1000), so host files stay owned by the user.
@@ -93,6 +95,10 @@ Run only one mode at a time (`app`, `dev` or `prod`), because they share the sam
 |---|---|
 | nginx :80 -> 301 -> :443, self-signed cert in `/etc/ssl/cf/<domain>.pem` | `nginx` service on `PROD_HTTP_PORT` 8088 / `PROD_HTTPS_PORT` 8443, cert auto-generated into the `certs` volume |
 | `apps/deploy/nginx-site.example.conf` | `docker/nginx/templates/portfolio.conf.template` (same directives, see deviations in its header) |
+| `snippets/portfolio-location.conf` symlink -> `portfolio-proxy.conf` | same symlink; the proxy snippet is `docker/nginx/templates/portfolio-proxy.snippet.template` (targets `app:8080`) |
+| `portfolio-forefront.conf` / `portfolio-unpaid.conf`, `/var/www/forefront`, `/var/www/unpaid` | **same files**, mounted read-only from `apps/deploy/` |
+| `sudo portfolio-site-mode app\|forefront\|unpaid` | `make prod-mode MODE=...` (`docker/nginx/portfolio-site-mode.sh`, `nginx -s reload` instead of systemctl); start-up mode is `PROD_NGINX_MODE` |
+| HTTP/2 deliberately off | no `http2 on;`, so `prod-check` should report HTTP 1.1 |
 | `apps/deploy/nginx-security-headers.conf` | **same file**, mounted read-only |
 | Java only on 127.0.0.1:8080 (ufw) | `app` port not published, reachable only through nginx |
 | `Environment=SERVER_FORWARD_HEADERS_STRATEGY=native`, `..._COOKIE_SECURE=true`, `..._SAMESITE=lax` | same env vars |
@@ -114,6 +120,7 @@ make dev                  # hot-reload mode on :8081
 make test                 # mvn test in a throwaway container (tests use temp DB/uploads)
 make prod / prod-down     # prod-like stack (nginx TLS + headers) on https://porto.localhost:8443
 make prod-check           # smoke test of the prod-like stack
+make prod-mode MODE=forefront   # maintenance page (app|forefront|unpaid), like portfolio-site-mode
 make prod-logs            # nginx + app logs
 make logs                 # docker compose logs -f app
 make rebuild              # no-cache rebuild
