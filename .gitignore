@@ -6,3 +6,7 @@
 /data/cv/*
 !/data/**/.gitkeep
 .env
+
+# Local scratch (patches, previews, reference clips); never committed
+/tmp/
+/temp/
